@@ -1,0 +1,12 @@
+langgraph
+langchain
+langchain-google-genai
+langchain-mcp-adapters
+mcp
+fastapi
+uvicorn
+pydantic-settings
+python-dotenv
+requests
+dateparser>=1.1.1
+# Google API libraries removed — UI-only tools are used instead.

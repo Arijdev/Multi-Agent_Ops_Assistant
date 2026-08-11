@@ -1,0 +1,17 @@
+# Ignore environment files and node modules
+.env
+client_secret.json
+.google_oauth_flow/
+.google_token.json
+node_backend/node_modules/
+dashboard/node_modules/
+# Python-generated files
+__pycache__/
+*.py[oc]
+build/
+dist/
+wheels/
+*.egg-info
+
+# Virtual environments
+.venv
