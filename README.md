@@ -2,6 +2,8 @@
 
 NewAgent is a lightweight AI chat agent prototype built with FastAPI, LangChain, and a static web UI. It combines a Gemini-like chat experience with a small tool ecosystem and optional Google Workspace integration.
 
+![NewAgent screenshot](static/Screenshot.png)
+
 ## Features
 
 - Clean two-column chat UI with a persistent message input bar
