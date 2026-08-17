@@ -16,6 +16,7 @@ SCOPES = [
     "https://www.googleapis.com/auth/documents",
     "https://www.googleapis.com/auth/spreadsheets",
     "https://www.googleapis.com/auth/drive",
+    "https://www.googleapis.com/auth/analytics.readonly",
 ]
 
 _FLOW_STATE_DIR = Path(settings.google_oauth_token_file).expanduser().parent / ".google_oauth_flow"
@@ -379,6 +380,139 @@ def write_spreadsheet(spreadsheet_id: str, range: str, values: str) -> str:
         return f"Error writing spreadsheet: {_format_error(exc)}"
 
 
+# ---------------------------------------------------------------------------
+# Google Analytics (GA4) tools
+# ---------------------------------------------------------------------------
+
+@tool
+def list_ga_properties() -> str:
+    """List all Google Analytics 4 (GA4) properties accessible to the authorized account."""
+    try:
+        from google.analytics.admin import AnalyticsAdminServiceClient
+        from google.analytics.admin_v1alpha.types import ListPropertiesRequest
+
+        credentials = _load_credentials()
+        if credentials is None:
+            return "Google Workspace is not authorized. Visit /api/google/auth to authorize."
+
+        client = AnalyticsAdminServiceClient(credentials=credentials)
+        results = []
+        for prop in client.list_properties(ListPropertiesRequest(filter="ancestor:accounts/-", show_deleted=False)):
+            results.append({
+                "name": prop.name,
+                "display_name": prop.display_name,
+                "property_id": prop.name.split("/")[-1],
+                "time_zone": prop.time_zone,
+                "currency_code": prop.currency_code,
+            })
+        return json.dumps(results, indent=2) if results else "No GA4 properties found."
+    except Exception as exc:
+        return f"Error listing GA4 properties: {_format_error(exc)}"
+
+
+@tool
+def get_ga_report(
+    property_id: str,
+    start_date: str = "30daysAgo",
+    end_date: str = "today",
+    metrics: str = "sessions,activeUsers,screenPageViews",
+    dimensions: str = "date",
+) -> str:
+    """Get a Google Analytics 4 report for a property.
+    
+    Args:
+        property_id: The GA4 property ID (digits only, e.g. '123456789').
+        start_date: Start date, e.g. '30daysAgo', '7daysAgo', '2024-01-01'.
+        end_date: End date, e.g. 'today', '2024-12-31'.
+        metrics: Comma-separated metrics e.g. 'sessions,activeUsers,screenPageViews,bounceRate'.
+        dimensions: Comma-separated dimensions e.g. 'date,country,deviceCategory,pagePath'.
+    """
+    try:
+        from google.analytics.data_v1beta import BetaAnalyticsDataClient
+        from google.analytics.data_v1beta.types import (
+            DateRange,
+            Dimension,
+            Metric,
+            RunReportRequest,
+        )
+
+        credentials = _load_credentials()
+        if credentials is None:
+            return "Google Workspace is not authorized. Visit /api/google/auth to authorize."
+
+        client = BetaAnalyticsDataClient(credentials=credentials)
+        metric_list = [Metric(name=m.strip()) for m in metrics.split(",") if m.strip()]
+        dimension_list = [Dimension(name=d.strip()) for d in dimensions.split(",") if d.strip()]
+
+        request = RunReportRequest(
+            property=f"properties/{property_id}",
+            metrics=metric_list,
+            dimensions=dimension_list,
+            date_ranges=[DateRange(start_date=start_date, end_date=end_date)],
+        )
+        response = client.run_report(request)
+
+        dim_headers = [h.name for h in response.dimension_headers]
+        met_headers = [h.name for h in response.metric_headers]
+        rows = []
+        for row in response.rows:
+            record = {}
+            for i, val in enumerate(row.dimension_values):
+                record[dim_headers[i]] = val.value
+            for i, val in enumerate(row.metric_values):
+                record[met_headers[i]] = val.value
+            rows.append(record)
+
+        return json.dumps({"row_count": response.row_count, "rows": rows}, indent=2)
+    except Exception as exc:
+        return f"Error fetching GA4 report: {_format_error(exc)}"
+
+
+@tool
+def get_ga_realtime(property_id: str, metrics: str = "activeUsers", dimensions: str = "country") -> str:
+    """Get real-time Google Analytics 4 data for a property.
+    
+    Args:
+        property_id: The GA4 property ID (digits only, e.g. '123456789').
+        metrics: Comma-separated real-time metrics e.g. 'activeUsers,screenPageViews'.
+        dimensions: Comma-separated dimensions e.g. 'country,city,deviceCategory'.
+    """
+    try:
+        from google.analytics.data_v1beta import BetaAnalyticsDataClient
+        from google.analytics.data_v1beta.types import (
+            Dimension,
+            Metric,
+            RunRealtimeReportRequest,
+        )
+
+        credentials = _load_credentials()
+        if credentials is None:
+            return "Google Workspace is not authorized. Visit /api/google/auth to authorize."
+
+        client = BetaAnalyticsDataClient(credentials=credentials)
+        request = RunRealtimeReportRequest(
+            property=f"properties/{property_id}",
+            metrics=[Metric(name=m.strip()) for m in metrics.split(",") if m.strip()],
+            dimensions=[Dimension(name=d.strip()) for d in dimensions.split(",") if d.strip()],
+        )
+        response = client.run_realtime_report(request)
+
+        dim_headers = [h.name for h in response.dimension_headers]
+        met_headers = [h.name for h in response.metric_headers]
+        rows = []
+        for row in response.rows:
+            record = {}
+            for i, val in enumerate(row.dimension_values):
+                record[dim_headers[i]] = val.value
+            for i, val in enumerate(row.metric_values):
+                record[met_headers[i]] = val.value
+            rows.append(record)
+
+        return json.dumps({"row_count": response.row_count, "rows": rows}, indent=2)
+    except Exception as exc:
+        return f"Error fetching GA4 real-time report: {_format_error(exc)}"
+
+
 def get_google_workspace_tools():
     return [
         list_calendar_events,
@@ -390,4 +524,7 @@ def get_google_workspace_tools():
         create_spreadsheet,
         read_spreadsheet,
         write_spreadsheet,
+        list_ga_properties,
+        get_ga_report,
+        get_ga_realtime,
     ]

@@ -3,12 +3,76 @@ let threadId = null;
 const messagesEl = document.getElementById("messages");
 const chatForm = document.getElementById("chatForm");
 const messageInput = document.getElementById("messageInput");
-const sendBtn = document.querySelector("button[type=submit]");
+const sendBtn = document.getElementById("sendBtn");
 const newChatBtn = document.getElementById("newChatBtn");
 const authorizeBtn = document.getElementById("authorizeBtn");
 const statusList = document.getElementById("statusList");
 const quickActionButtons = document.querySelectorAll(".quick-action");
 
+// Theme toggle elements
+const themeToggleBtn = document.getElementById("themeToggleBtn");
+const themeIcon = document.getElementById("themeIcon");
+const themeText = document.getElementById("themeText");
+const mobileThemeToggleBtn = document.getElementById("mobileThemeToggleBtn");
+const mobileThemeIcon = document.getElementById("mobileThemeIcon");
+
+// Mobile Drawer elements
+const openMobileMenuBtn = document.getElementById("openMobileMenuBtn");
+const closeMobileMenuBtn = document.getElementById("closeMobileMenuBtn");
+const sidebar = document.getElementById("sidebar");
+const mobileOverlay = document.getElementById("mobileOverlay");
+
+/* ---------------- Theme Management ---------------- */
+function setTheme(theme) {
+  document.documentElement.setAttribute("data-theme", theme);
+  localStorage.setItem("theme", theme);
+  const isDark = theme === "dark";
+
+  if (themeIcon) themeIcon.textContent = isDark ? "🌙" : "☀️";
+  if (themeText) themeText.textContent = isDark ? "Dark" : "Light";
+  if (mobileThemeIcon) mobileThemeIcon.textContent = isDark ? "🌙" : "☀️";
+}
+
+function initTheme() {
+  const savedTheme = localStorage.getItem("theme");
+  if (savedTheme) {
+    setTheme(savedTheme);
+  } else {
+    const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
+    setTheme(prefersDark ? "dark" : "light");
+  }
+}
+
+function toggleTheme() {
+  const current = document.documentElement.getAttribute("data-theme");
+  setTheme(current === "dark" ? "light" : "dark");
+}
+
+if (themeToggleBtn) themeToggleBtn.addEventListener("click", toggleTheme);
+if (mobileThemeToggleBtn) mobileThemeToggleBtn.addEventListener("click", toggleTheme);
+
+/* ---------------- Mobile Sidebar Drawer ---------------- */
+function openSidebar() {
+  sidebar.classList.add("open");
+  mobileOverlay.classList.add("active");
+}
+
+function closeSidebar() {
+  sidebar.classList.remove("open");
+  mobileOverlay.classList.remove("active");
+}
+
+if (openMobileMenuBtn) openMobileMenuBtn.addEventListener("click", openSidebar);
+if (closeMobileMenuBtn) closeMobileMenuBtn.addEventListener("click", closeSidebar);
+if (mobileOverlay) mobileOverlay.addEventListener("click", closeSidebar);
+
+/* ---------------- Textarea Auto-resize ---------------- */
+messageInput.addEventListener("input", () => {
+  messageInput.style.height = "auto";
+  messageInput.style.height = Math.min(messageInput.scrollHeight, 160) + "px";
+});
+
+/* ---------------- Message & API Handlers ---------------- */
 function appendMessage(role, text, toolCalls = []) {
   const wrapper = document.createElement("div");
   wrapper.className = `message ${role}`;
@@ -23,9 +87,10 @@ function appendMessage(role, text, toolCalls = []) {
     toolBlock.innerHTML = toolCalls
       .map(
         (tool) =>
-          `<div><strong>Tool:</strong> <code>${escapeHtml(tool.name)}</code><br>${escapeHtml(
-            JSON.stringify(tool.args)
-          )}</div>`
+          `<div>
+            <span class="tool-tag">🛠️ ${escapeHtml(tool.name)}</span>
+            <div class="tool-args">${escapeHtml(JSON.stringify(tool.args))}</div>
+          </div>`
       )
       .join("");
     bubble.appendChild(toolBlock);
@@ -45,26 +110,39 @@ function escapeHtml(value) {
 }
 
 async function createThread() {
-  const response = await fetch("/api/threads", { method: "POST" });
-  const data = await response.json();
-  threadId = data.thread_id;
+  try {
+    const response = await fetch("/api/threads", { method: "POST" });
+    const data = await response.json();
+    threadId = data.thread_id;
+  } catch (err) {
+    console.error("Failed to create thread:", err);
+  }
 }
 
 async function loadStatus() {
-  const response = await fetch("/api/health");
-  const status = await response.json();
-  const items = [
-    ["Gemini", status.gemini_configured],
-    ["SerpAPI", status.serpapi_configured],
-    ["Email", status.email_configured],
-    ["Google Workspace", status.google_workspace_configured],
-  ];
-  statusList.innerHTML = items
-    .map(
-      ([label, ok]) =>
-        `<span class="inline-flex rounded-full px-3 py-2 text-xs font-medium ${ok ? "bg-emerald-500/15 text-emerald-300" : "bg-rose-500/15 text-rose-300"}">${label}: ${ok ? "ready" : "missing"}</span>`
-    )
-    .join("");
+  try {
+    const response = await fetch("/api/health");
+    const status = await response.json();
+    const items = [
+      ["Gemini AI", status.gemini_configured],
+      ["SerpAPI", status.serpapi_configured],
+      ["Email", status.email_configured],
+      ["Google Workspace", status.google_workspace_configured],
+    ];
+    statusList.innerHTML = items
+      .map(
+        ([label, ok]) =>
+          `<div class="status-row">
+            <span>${label}</span>
+            <span class="status-badge ${ok ? "ok" : "fail"}">
+              ${ok ? "Ready" : "Missing"}
+            </span>
+          </div>`
+      )
+      .join("");
+  } catch (err) {
+    statusList.innerHTML = `<span class="text-rose-400">Failed to fetch health status</span>`;
+  }
 }
 
 chatForm.addEventListener("submit", async (event) => {
@@ -74,11 +152,18 @@ chatForm.addEventListener("submit", async (event) => {
 
   appendMessage("user", message);
   messageInput.value = "";
+  messageInput.style.height = "auto";
   sendBtn.disabled = true;
 
   const typing = document.createElement("div");
   typing.className = "message assistant";
-  typing.innerHTML = '<div class="bubble typing">Thinking...</div>';
+  typing.innerHTML = `
+    <div class="bubble typing">
+      <span>Thinking</span>
+      <span class="typing-dot"></span>
+      <span class="typing-dot"></span>
+      <span class="typing-dot"></span>
+    </div>`;
   messagesEl.appendChild(typing);
   messagesEl.scrollTop = messagesEl.scrollHeight;
 
@@ -115,6 +200,7 @@ quickActionButtons.forEach((button) => {
     if (!prompt) return;
     messageInput.value = prompt;
     messageInput.focus();
+    closeSidebar();
   });
 });
 
@@ -125,6 +211,7 @@ newChatBtn.addEventListener("click", async () => {
     "assistant",
     "New chat started. How can I help you today?"
   );
+  closeSidebar();
 });
 
 authorizeBtn.addEventListener("click", () => {
@@ -139,6 +226,7 @@ messageInput.addEventListener("keydown", (event) => {
 });
 
 (async function init() {
+  initTheme();
   await createThread();
   await loadStatus();
 })();

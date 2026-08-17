@@ -23,6 +23,8 @@ dependencies = [
     "google-auth-httplib2>=0.1.0",
     "google-auth-oauthlib>=1.0.0",
     "uvicorn>=0.30.0",
+    "google-analytics-data>=0.18.0",
+    "google-analytics-admin>=0.18.0",
 ]
 
 [project.scripts]
